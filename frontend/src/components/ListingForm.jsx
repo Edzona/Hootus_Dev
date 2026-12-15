@@ -1,4 +1,5 @@
 import { LISTING_PHOTO_LIMIT } from '../lib/listingPhotos'
+import { SparkIcon, TagIcon } from './MarketplaceTile'
 
 const inputClass = 'mt-1.5 w-full border-2 border-ink bg-white px-3 py-2.5 text-sm'
 
@@ -24,12 +25,36 @@ export default function ListingForm({
       {heading}
       <div className="grid gap-4 sm:grid-cols-2">
         {!isHousing && (
-          <Field label="Category">
-            <select value={form.category} onChange={set('category')} className={`${inputClass} font-mono`}>
-              <option value="sales">For sale</option>
-              <option value="gigs">Gigs</option>
-            </select>
-          </Field>
+          <fieldset className="sm:col-span-2">
+            <legend className="eyebrow text-ink/70">Category</legend>
+            <div className="mt-1.5 grid gap-3 sm:grid-cols-2">
+              {[
+                { value: 'sales', label: 'Sell an item', color: 'bg-matcha', Icon: TagIcon },
+                { value: 'gigs', label: 'Offer a gig', color: 'bg-sun', Icon: SparkIcon },
+              ].map(({ value, label, color, Icon }) => (
+                <label
+                  key={value}
+                  className={`flex min-h-20 cursor-pointer items-center gap-3 border-2 border-ink p-4 transition-transform hover:-translate-y-0.5 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink ${
+                    form.category === value ? color : 'bg-white'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    value={value}
+                    checked={form.category === value}
+                    onChange={set('category')}
+                    className="peer sr-only"
+                  />
+                  <Icon className="pointer-events-none h-6 w-6 shrink-0" />
+                  <span className="font-mono text-sm font-bold uppercase tracking-wide">{label}</span>
+                  <span className="ml-auto border-2 border-ink bg-paper px-2 py-1 font-mono text-[10px] uppercase tracking-widest peer-checked:bg-ink peer-checked:text-paper">
+                    {form.category === value ? 'Selected' : 'Choose'}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
         <Field label="Title">
           <input
