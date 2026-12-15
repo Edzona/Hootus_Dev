@@ -639,7 +639,7 @@ export default function ListingsHub({ mode }) {
                           return (
                             <div className="mt-3 space-y-3">
                               <p className="font-mono text-xs text-ink/75">
-                                {selected.category === 'gigs' ? 'Gig poster email:' : 'Seller email'}{' '}
+                                {selected.category === 'gigs' ? 'Gig poster email:' : 'Seller email:'}{' '}
                                 <button
                                   type="button"
                                   onClick={() => copyText('email', contact.email)}
