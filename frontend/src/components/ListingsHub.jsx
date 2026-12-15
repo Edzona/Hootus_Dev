@@ -545,7 +545,7 @@ export default function ListingsHub({ mode }) {
                       <img
                         src={selected.image_urls?.[activePhotoIndex] || selectedFallback}
                         alt={`${selected.title}${selected.image_urls?.length ? ` photo ${activePhotoIndex + 1}` : ''}`}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                       />
                     </div>
                     {selected.image_urls?.length > 1 && (
