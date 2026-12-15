@@ -60,15 +60,17 @@ export default function MarketplaceTile({ item, onSelect, onNotice }) {
             alt={item.title}
             className="h-full w-full object-cover"
           />
-          <span className={`absolute left-2 top-2 inline-flex items-center gap-1 border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ${kind.badge}`}>
-            <Icon className="h-3.5 w-3.5" />
-            {kind.label}
-          </span>
-          {item.is_mine && (
-            <span className="absolute right-2 top-2 border-2 border-ink bg-sun px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-widest">
-              Yours
+          <div className="absolute inset-x-2 top-2 flex flex-wrap items-start justify-between gap-1">
+            <span className={`inline-flex items-center gap-1 border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-widest ${kind.badge}`}>
+              <Icon className="h-3.5 w-3.5" />
+              {kind.label}
             </span>
-          )}
+            {item.is_mine && (
+              <span className="border-2 border-ink bg-sun px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-widest">
+                Yours
+              </span>
+            )}
+          </div>
           <span className={`absolute bottom-2 left-2 border-2 border-ink px-2.5 py-1 font-mono text-xs font-bold ${kind.priceClass}`}>
             {formatPrice(item.price_jpy, item.category)}
           </span>
