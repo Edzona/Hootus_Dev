@@ -6,6 +6,7 @@ import { emptyListingForm, listingToForm, saveListing } from '../lib/listings'
 import { queryKeys } from '../lib/queryClient'
 import { useAuthUserId } from '../lib/useAuth'
 import ListingForm from './ListingForm'
+import MarketplaceTile, { listingKinds } from './MarketplaceTile'
 import ReportButton from './ReportButton'
 import { ModerationTarget, NotificationKind } from '../../../backend/src/types/domain'
 
@@ -41,6 +42,7 @@ export default function ListingsHub({ mode }) {
   const [busy, setBusy] = useState(false)
 
   const [selected, setSelected] = useState(null)
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0)
   const [editing, setEditing] = useState(false)
   const [editForm, setEditForm] = useState(() => emptyListingForm('sales'))
   const [editPhotos, setEditPhotos] = useState([])
@@ -120,6 +122,7 @@ export default function ListingsHub({ mode }) {
     setEditing(false)
     setEditPhotos([])
     setCopyError('')
+    setActivePhotoIndex(0)
   }, [selected])
 
   function choosePhotos(setFiles) {
@@ -204,11 +207,14 @@ export default function ListingsHub({ mode }) {
 
   const accentBg = isHousing ? 'bg-sky' : 'bg-matcha'
   const pageBg = isHousing ? 'bg-sky/15' : 'bg-matcha/15'
+  const selectedKind = listingKinds[selected?.category] || listingKinds.sales
+  const SelectedIcon = selectedKind.Icon
+  const selectedFallback = `${import.meta.env.BASE_URL}${selectedKind.fallback.replace(/^\//, '')}`
 
   return (
     <div className={`min-h-screen ${pageBg}`}>
       <div className={`border-b-2 border-ink ${accentBg}`}>
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-6 px-5 py-12 md:px-8">
+        <div className={`mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-6 px-5 md:px-8 ${isHousing ? 'py-12' : 'py-8'}`}>
           <div>
             <p className="font-mono text-xs uppercase tracking-widest text-ink/70">
               {isHousing ? 'Rooms & sublets' : 'Buy, sell, trade'}
@@ -271,19 +277,34 @@ export default function ListingsHub({ mode }) {
 
         {signedIn && !isHousing && (
           <div className="mb-6 flex flex-wrap gap-2">
-            {[['all', 'All'], ['sales', 'For sale'], ['gigs', 'Gigs']].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFilter(value)}
-                aria-pressed={filter === value}
-                className={`border-2 border-ink px-4 py-1.5 font-mono text-xs uppercase tracking-widest ${
-                  filter === value ? 'bg-ink text-paper' : 'bg-white text-ink hover:bg-ink/5'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            {[['all', 'All'], ['sales', 'For sale'], ['gigs', 'Gigs']].map(([value, label]) => {
+              const FilterIcon = value === 'all' ? null : listingKinds[value].Icon
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    if (filter === value) return
+                    const nextCategories = value === 'all' ? ['sales', 'gigs'] : [value]
+                    queryClient.invalidateQueries({
+                      queryKey: queryKeys.listings(userId, nextCategories),
+                      exact: true,
+                      refetchType: 'none',
+                    })
+                    setFilter(value)
+                  }}
+                  aria-pressed={filter === value}
+                  className={`border-2 border-ink px-4 py-1.5 font-mono text-xs uppercase tracking-widest ${
+                    filter === value
+                      ? value === 'all' ? 'bg-ink text-paper' : value === 'sales' ? 'bg-matcha text-ink' : 'bg-sun text-ink'
+                      : 'bg-white text-ink hover:bg-ink/5'
+                  }`}
+                >
+                  {FilterIcon && <FilterIcon className="mr-1.5 inline h-3.5 w-3.5" />}
+                  {label}
+                </button>
+              )
+            })}
           </div>
         )}
 
@@ -296,44 +317,52 @@ export default function ListingsHub({ mode }) {
         )}
 
         {signedIn && !loading && listings.length > 0 && (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {listings.map((item) => (
-              <article key={item.id} className="flex flex-col border-2 border-ink bg-white shadow-hard transition-transform hover:-translate-y-1">
-                <button type="button" onClick={() => setSelected(item)} className="group flex flex-1 flex-col text-left">
-                  {item.image_urls?.[0] && (
-                    <img src={item.image_urls[0]} alt={item.title} className="h-48 w-full border-b-2 border-ink object-cover" />
-                  )}
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`inline-block border-2 border-ink px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${accentBg}`}>
-                        {categoryLabels[item.category] || item.category}
-                      </span>
-                      {item.is_mine && (
-                        <span className="border border-ink bg-sun px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                          Yours
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="mt-3 font-display text-xl font-bold leading-tight group-hover:underline">
-                      {item.title}
-                    </h2>
-                    {item.description && (
-                      <p className="mt-1.5 line-clamp-2 text-sm text-ink/65">{item.description}</p>
+          isHousing ? (
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {listings.map((item) => (
+                <article key={item.id} className="flex flex-col border-2 border-ink bg-white shadow-hard transition-transform hover:-translate-y-1">
+                  <button type="button" onClick={() => setSelected(item)} className="group flex flex-1 flex-col text-left">
+                    {item.image_urls?.[0] && (
+                      <img src={item.image_urls[0]} alt={item.title} className="h-48 w-full border-b-2 border-ink object-cover" />
                     )}
-                    <div className="mt-auto pt-4">
-                      <p className="font-mono text-base font-bold">{formatPrice(item.price_jpy, item.category)}</p>
-                      <p className="mt-1 font-mono text-xs text-ink/60">
-                        {item.author?.name || 'TUJ Student'}{item.location ? ` · ${item.location}` : ''}
-                      </p>
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-block border-2 border-ink px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${accentBg}`}>
+                          {categoryLabels[item.category] || item.category}
+                        </span>
+                        {item.is_mine && (
+                          <span className="border border-ink bg-sun px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                            Yours
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="mt-3 font-display text-xl font-bold leading-tight group-hover:underline">
+                        {item.title}
+                      </h2>
+                      {item.description && (
+                        <p className="mt-1.5 line-clamp-2 text-sm text-ink/65">{item.description}</p>
+                      )}
+                      <div className="mt-auto pt-4">
+                        <p className="font-mono text-base font-bold">{formatPrice(item.price_jpy, item.category)}</p>
+                        <p className="mt-1 font-mono text-xs text-ink/60">
+                          {item.author?.name || 'TUJ Student'}{item.location ? ` · ${item.location}` : ''}
+                        </p>
+                      </div>
                     </div>
+                  </button>
+                  <div className="border-t border-ink/20 px-5 py-2 text-right">
+                    <ReportButton kind={ModerationTarget.Listing} id={item.id} onNotice={setNotice} className="font-mono text-[10px] uppercase tracking-widest text-ink/60 underline underline-offset-4 hover:text-cherry" />
                   </div>
-                </button>
-                <div className="border-t border-ink/20 px-5 py-2 text-right">
-                  <ReportButton kind={ModerationTarget.Listing} id={item.id} onNotice={setNotice} className="font-mono text-[10px] uppercase tracking-widest text-ink/60 underline underline-offset-4 hover:text-cherry" />
-                </div>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+              {listings.map((item) => (
+                <MarketplaceTile key={item.id} item={item} onSelect={setSelected} onNotice={setNotice} />
+              ))}
+            </div>
+          )
         )}
 
         {signedIn && !loading && hasMore && (
@@ -358,139 +387,289 @@ export default function ListingsHub({ mode }) {
           aria-labelledby="listing-modal-title"
           onClick={(e) => { if (e.target === e.currentTarget) setSelected(null) }}
         >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border-2 border-ink bg-paper p-6 shadow-hard">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <span className={`inline-block border-2 border-ink px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${accentBg}`}>
-                  {categoryLabels[selected.category] || selected.category}
-                </span>
-                <h2 id="listing-modal-title" className="mt-3 font-display text-3xl font-extrabold leading-tight">
-                  {selected.title}
-                </h2>
-                <p className="mt-1 font-mono text-lg font-bold">
-                  {formatPrice(selected.price_jpy, selected.category)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label="Close listing details"
-                className="border-2 border-ink bg-white px-3 py-1 font-mono text-sm font-bold hover:bg-ink hover:text-paper"
-              >
-                ×
-              </button>
-            </div>
-
-            {selected.image_urls?.length > 0 && (
-              <div className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
-                {selected.image_urls.map((url, idx) => (
-                  <img
-                    key={url}
-                    src={url}
-                    alt={`${selected.title} photo ${idx + 1}`}
-                    className={`h-48 shrink-0 snap-center border-2 border-ink bg-white object-contain sm:h-56 ${
-                      selected.image_urls.length > 1 ? 'w-[80%]' : 'w-full'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-
-            <dl className="mt-3 grid grid-cols-2 gap-3 border-y-2 border-ink/20 py-2.5 font-mono text-xs">
-              <div>
-                <dt className="uppercase text-ink/60">Seller</dt>
-                <dd className="mt-0.5 text-sm font-bold">{selected.author?.name || 'TUJ Student'}</dd>
-              </div>
-              {selected.location && (
-                <div>
-                  <dt className="uppercase text-ink/60">Location</dt>
-                  <dd className="mt-0.5 text-sm">{selected.location}</dd>
-                </div>
-              )}
-            </dl>
-
-            {selected.description && (
-              <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-ink/85">{selected.description}</p>
-            )}
-
-            {selected.is_mine ? (
-              editing ? (
-                <ListingForm
-                  form={editForm}
-                  setForm={setEditForm}
-                  isHousing={isHousing}
-                  busy={busy}
-                  submitLabel={busy ? 'Saving…' : 'Save changes'}
-                  onSubmit={handleUpdate}
-                  onCancel={() => setEditing(false)}
-                  onPhotos={choosePhotos(setEditPhotos)}
-                  className="mt-6 border-t-2 border-ink pt-5"
-                />
-              ) : (
-                <div className="mt-6 flex flex-wrap gap-3 border-t-2 border-ink pt-5">
+          <div className={`max-h-[90vh] w-full overflow-y-auto border-2 border-ink bg-paper shadow-hard ${isHousing ? 'max-w-2xl p-6' : 'max-w-4xl p-0'}`}>
+            {isHousing ? (
+              <>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <span className={`inline-block border-2 border-ink px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest ${accentBg}`}>
+                      {categoryLabels[selected.category] || selected.category}
+                    </span>
+                    <h2 id="listing-modal-title" className="mt-3 font-display text-3xl font-extrabold leading-tight">
+                      {selected.title}
+                    </h2>
+                    <p className="mt-1 font-mono text-lg font-bold">
+                      {formatPrice(selected.price_jpy, selected.category)}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={() => startEditing(selected)}
-                    className="border-2 border-ink bg-sun px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest"
+                    onClick={() => setSelected(null)}
+                    aria-label="Close listing details"
+                    className="border-2 border-ink bg-white px-3 py-1 font-mono text-sm font-bold hover:bg-ink hover:text-paper"
                   >
-                    Edit listing
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleStatus(selected, 'sold')}
-                    className="border-2 border-ink bg-matcha px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest"
-                  >
-                    {soldLabel[selected.category] || 'Mark as sold'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleStatus(selected, 'closed')}
-                    className="border-2 border-ink bg-white px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest text-cherry"
-                  >
-                    Remove listing
+                    ×
                   </button>
                 </div>
-              )
-            ) : (
-              <div className="mt-6 border-t-2 border-ink pt-5">
-                <p className="eyebrow text-ink/70">Contact seller</p>
-                {contactLoading && <p className="mt-2 text-sm text-ink/60">Loading seller email…</p>}
-                {contactError && <p role="alert" className="mt-2 text-sm text-cherry">{contactError}</p>}
-                {contact && (() => {
-                  const links = buildMailLinks(contact.email, contact.sellerName, selected)
-                  return (
-                    <div className="mt-3 space-y-3">
-                      <p className="font-mono text-xs text-ink/75">
-                        Seller email:{' '}
-                        <button
-                          type="button"
-                          onClick={() => copyText('email', contact.email)}
-                          title="Click to copy email"
-                          className="font-bold text-ink underline decoration-dotted underline-offset-4 hover:text-cherry"
-                        >
-                          {contact.email}
-                        </button>
-                        {copied === 'email' && <span className="ml-2 text-cherry">Copied ✓</span>}
-                      </p>
-                      <a
-                        href={links.outlookUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block border-2 border-ink bg-ink px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest text-paper"
+
+                {selected.image_urls?.length > 0 && (
+                  <div className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1">
+                    {selected.image_urls.map((url, idx) => (
+                      <img
+                        key={url}
+                        src={url}
+                        alt={`${selected.title} photo ${idx + 1}`}
+                        className={`h-48 shrink-0 snap-center border-2 border-ink bg-white object-contain sm:h-56 ${
+                          selected.image_urls.length > 1 ? 'w-[80%]' : 'w-full'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <dl className="mt-3 grid grid-cols-2 gap-3 border-y-2 border-ink/20 py-2.5 font-mono text-xs">
+                  <div>
+                    <dt className="uppercase text-ink/60">Seller</dt>
+                    <dd className="mt-0.5 text-sm font-bold">{selected.author?.name || 'TUJ Student'}</dd>
+                  </div>
+                  {selected.location && (
+                    <div>
+                      <dt className="uppercase text-ink/60">Location</dt>
+                      <dd className="mt-0.5 text-sm">{selected.location}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {selected.description && (
+                  <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-ink/85">{selected.description}</p>
+                )}
+
+                {selected.is_mine ? (
+                  editing ? (
+                    <ListingForm
+                      form={editForm}
+                      setForm={setEditForm}
+                      isHousing={isHousing}
+                      busy={busy}
+                      submitLabel={busy ? 'Saving…' : 'Save changes'}
+                      onSubmit={handleUpdate}
+                      onCancel={() => setEditing(false)}
+                      onPhotos={choosePhotos(setEditPhotos)}
+                      className="mt-6 border-t-2 border-ink pt-5"
+                    />
+                  ) : (
+                    <div className="mt-6 flex flex-wrap gap-3 border-t-2 border-ink pt-5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => startEditing(selected)}
+                        className="border-2 border-ink bg-sun px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest"
                       >
-                        Email seller ↗
-                      </a>
+                        Edit listing
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleStatus(selected, 'sold')}
+                        className="border-2 border-ink bg-matcha px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest"
+                      >
+                        {soldLabel[selected.category] || 'Mark as sold'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleStatus(selected, 'closed')}
+                        className="border-2 border-ink bg-white px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest text-cherry"
+                      >
+                        Remove listing
+                      </button>
                     </div>
                   )
-                })()}
-              </div>
+                ) : (
+                  <div className="mt-6 border-t-2 border-ink pt-5">
+                    <p className="eyebrow text-ink/70">Contact seller</p>
+                    {contactLoading && <p className="mt-2 text-sm text-ink/60">Loading seller email…</p>}
+                    {contactError && <p role="alert" className="mt-2 text-sm text-cherry">{contactError}</p>}
+                    {contact && (() => {
+                      const links = buildMailLinks(contact.email, contact.sellerName, selected)
+                      return (
+                        <div className="mt-3 space-y-3">
+                          <p className="font-mono text-xs text-ink/75">
+                            Seller email:{' '}
+                            <button
+                              type="button"
+                              onClick={() => copyText('email', contact.email)}
+                              title="Click to copy email"
+                              className="font-bold text-ink underline decoration-dotted underline-offset-4 hover:text-cherry"
+                            >
+                              {contact.email}
+                            </button>
+                            {copied === 'email' && <span className="ml-2 text-cherry">Copied ✓</span>}
+                          </p>
+                          <a
+                            href={links.outlookUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block border-2 border-ink bg-ink px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest text-paper"
+                          >
+                            Email seller ↗
+                          </a>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                )}
+                <div className="mt-6 border-t-2 border-ink/20 pt-4 text-right">
+                  <ReportButton kind={ModerationTarget.Listing} id={selected.id} onNotice={setNotice} className="font-mono text-xs uppercase tracking-widest text-ink/60 underline underline-offset-4 hover:text-cherry" />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={`flex items-center justify-between gap-4 border-b-2 border-ink px-4 py-3 ${selectedKind.badge}`}>
+                  <p className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest">
+                    <SelectedIcon className="h-4 w-4" />
+                    {selectedKind.label}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    aria-label="Close listing details"
+                    className="border-2 border-ink bg-white px-3 py-1 font-mono text-sm font-bold hover:bg-ink hover:text-paper"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="p-4 md:grid md:grid-cols-2 md:gap-5 md:p-5">
+                  <div>
+                    <div className="aspect-square overflow-hidden border-2 border-ink bg-white">
+                      <img
+                        src={selected.image_urls?.[activePhotoIndex] || selectedFallback}
+                        alt={`${selected.title}${selected.image_urls?.length ? ` photo ${activePhotoIndex + 1}` : ''}`}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    {selected.image_urls?.length > 1 && (
+                      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                        {selected.image_urls.map((url, index) => (
+                          <button
+                            type="button"
+                            key={`${url}-${index}`}
+                            aria-label={`Show photo ${index + 1}`}
+                            aria-pressed={activePhotoIndex === index}
+                            onClick={() => setActivePhotoIndex(index)}
+                            className={`h-16 w-16 shrink-0 overflow-hidden border-2 ${activePhotoIndex === index ? 'border-ink' : 'border-ink/30'}`}
+                          >
+                            <img src={url} alt="" className="h-full w-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 md:mt-0">
+                    <h2 id="listing-modal-title" className="font-display text-3xl font-extrabold leading-tight">
+                      {selected.title}
+                    </h2>
+                    <p className={`mt-3 inline-block border-2 border-ink px-3 py-1 font-mono text-lg font-bold ${selectedKind.priceClass}`}>
+                      {formatPrice(selected.price_jpy, selected.category)}
+                    </p>
+                    <dl className="mt-4 grid grid-cols-2 gap-3 border-y-2 border-ink/20 py-3 font-mono text-xs">
+                      <div>
+                        <dt className="uppercase text-ink/60">{selectedKind.personLabel}</dt>
+                        <dd className="mt-0.5 text-sm font-bold">{selected.author?.name || 'TUJ Student'}</dd>
+                      </div>
+                      {selected.location && (
+                        <div>
+                          <dt className="uppercase text-ink/60">Location</dt>
+                          <dd className="mt-0.5 text-sm">{selected.location}</dd>
+                        </div>
+                      )}
+                    </dl>
+                    {selected.description && (
+                      <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-ink/85">{selected.description}</p>
+                    )}
+
+                    {selected.is_mine ? (
+                      editing ? (
+                        <ListingForm
+                          form={editForm}
+                          setForm={setEditForm}
+                          isHousing={isHousing}
+                          busy={busy}
+                          submitLabel={busy ? 'Saving…' : 'Save changes'}
+                          onSubmit={handleUpdate}
+                          onCancel={() => setEditing(false)}
+                          onPhotos={choosePhotos(setEditPhotos)}
+                          className="mt-5 border-t-2 border-ink pt-4"
+                        />
+                      ) : (
+                        <div className="mt-5 flex flex-wrap gap-2 border-t-2 border-ink pt-4">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => startEditing(selected)}
+                            className="border-2 border-ink bg-sun px-3 py-2 font-mono text-xs font-bold uppercase tracking-widest"
+                          >
+                            Edit listing
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleStatus(selected, 'sold')}
+                            className="border-2 border-ink bg-matcha px-3 py-2 font-mono text-xs font-bold uppercase tracking-widest"
+                          >
+                            {soldLabel[selected.category] || 'Mark as sold'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleStatus(selected, 'closed')}
+                            className="border-2 border-ink bg-white px-3 py-2 font-mono text-xs font-bold uppercase tracking-widest text-cherry"
+                          >
+                            Remove listing
+                          </button>
+                        </div>
+                      )
+                    ) : (
+                      <div className="mt-5 border-t-2 border-ink pt-4">
+                        <p className="eyebrow text-ink/70">{selectedKind.contactLabel}</p>
+                        {contactLoading && <p className="mt-2 text-sm text-ink/60">Loading contact email…</p>}
+                        {contactError && <p role="alert" className="mt-2 text-sm text-cherry">{contactError}</p>}
+                        {contact && (() => {
+                          const links = buildMailLinks(contact.email, contact.sellerName, selected)
+                          return (
+                            <div className="mt-3 space-y-3">
+                              <p className="font-mono text-xs text-ink/75">
+                                {selected.category === 'gigs' ? 'Gig poster email:' : 'Seller email:'}{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => copyText('email', contact.email)}
+                                  title="Click to copy email"
+                                  className="font-bold text-ink underline decoration-dotted underline-offset-4 hover:text-cherry"
+                                >
+                                  {contact.email}
+                                </button>
+                                {copied === 'email' && <span className="ml-2 text-cherry">Copied ✓</span>}
+                              </p>
+                              <a
+                                href={links.outlookUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block border-2 border-ink bg-ink px-4 py-2 font-mono text-xs font-bold uppercase tracking-widest text-paper"
+                              >
+                                {selectedKind.mailLabel}
+                              </a>
+                            </div>
+                          )
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="border-t-2 border-ink/20 px-4 py-3 text-right md:px-5">
+                  <ReportButton kind={ModerationTarget.Listing} id={selected.id} onNotice={setNotice} className="font-mono text-xs uppercase tracking-widest text-ink/60 underline underline-offset-4 hover:text-cherry" />
+                </div>
+              </>
             )}
-            <div className="mt-6 border-t-2 border-ink/20 pt-4 text-right">
-              <ReportButton kind={ModerationTarget.Listing} id={selected.id} onNotice={setNotice} className="font-mono text-xs uppercase tracking-widest text-ink/60 underline underline-offset-4 hover:text-cherry" />
-            </div>
           </div>
         </div>
       )}

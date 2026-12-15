@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <defs>
+    <pattern id="stripes" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <path d="M0 0v34" stroke="#F4EEE3" stroke-width="10" opacity=".7"/>
+    </pattern>
+  </defs>
+  <path d="M0 0h400v400H0z" fill="#FFD23F"/>
+  <path d="M0 0h400v400H0z" fill="url(#stripes)"/>
+  <path d="M61 151h278v191H61z" fill="#F4EEE3" stroke="#14110F" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M61 151h278v60H61z" fill="#9CC9E8" stroke="#14110F" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M142 151v-31c0-18 14-32 32-32h52c18 0 32 14 32 32v31M142 119h116M61 230h278" fill="none" stroke="#14110F" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="m191 188-26 61h31l-10 48 52-69h-33l12-40-26 0Z" fill="#FFD23F" stroke="#14110F" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M292 78a37 37 0 1 1-74 0 37 37 0 0 1 74 0Z" fill="#F4EEE3" stroke="#14110F" stroke-width="9"/>
+  <path d="M255 56v24l16 10M255 41v5M218 78h6M286 78h6" fill="none" stroke="#14110F" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m91 88 9-20 9 20 20 9-20 9-9 20-9-20-20-9 20-9ZM320 260l7-15 7 15 15 7-15 7-7 15-7-15-15-7 15-7Z" fill="#9CC9E8" stroke="#14110F" stroke-width="6" stroke-linejoin="round"/>
+</svg>

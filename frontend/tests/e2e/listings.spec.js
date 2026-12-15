@@ -5,6 +5,7 @@ import { listing } from './helpers/fixtures.js'
 const PAGE_SIZE = 50
 const range = (from, count) => Array.from({ length: count }, (_, index) => listing(from + index))
 const listingCalls = (api) => api.matching('GET', '/listings').map(call => call.query)
+const mockMarkRead = (api) => api.on('POST', '/notifications/mark_read', ok({ marked: false }))
 
 // 1x1 PNG, enough for the browser to decode and re-encode as JPEG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
@@ -34,6 +35,7 @@ async function mockStorage(page) {
 
 test('"Load more" requests offset=50 and drops duplicate ids', async ({ page, api }) => {
   await signIn(page, api)
+  mockMarkRead(api)
   api.get('/listings', (call) => (new URLSearchParams(call.query).get('offset') === '0'
     ? ok(range(1, PAGE_SIZE))
     // Listing 50 was already on page one; listing 51 is new.
@@ -56,6 +58,7 @@ test('"Load more" requests offset=50 and drops duplicate ids', async ({ page, ap
 
 test('changing the marketplace filter sends exactly one /listings request for that category', async ({ page, api }) => {
   await signIn(page, api)
+  mockMarkRead(api)
   api.get('/listings', ok([listing(1), listing(2, { category: 'gigs' })]))
   await page.goto('/#/marketplace')
   await expect(page.getByRole('heading', { name: 'Listing 1', exact: true })).toBeVisible()
@@ -74,6 +77,7 @@ test('changing the marketplace filter sends exactly one /listings request for th
 test('a failed POST /listings removes the photos that were just uploaded', async ({ page, api }) => {
   const message = 'Listing title is required.'
   await signIn(page, api)
+  mockMarkRead(api)
   const storage = await mockStorage(page)
   api.on('POST', '/listings', fail(400, ErrorCode.InvalidData, message))
   await page.goto('/#/marketplace')
@@ -95,4 +99,62 @@ test('a failed POST /listings removes the photos that were just uploaded', async
   const [post] = api.matching('POST', '/listings')
   expect(post.body.image_urls).toEqual(storage.uploaded.map(path => `${SUPABASE_URL}/storage/v1/object/public/listing-photos/${path}`))
   expect(api.count('POST', '/listings')).toBe(1)
+})
+
+test('sale and gig listings render distinct tiles', async ({ page, api }) => {
+  const photoUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVQIHWP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
+  await signIn(page, api)
+  mockMarkRead(api)
+  api.get('/listings', ok([
+    listing(1),
+    listing(2, { category: 'gigs' }),
+    listing(3, { image_urls: [photoUrl] }),
+  ]))
+  await page.goto('/#/marketplace')
+
+  const sale = page.locator('article[data-kind="sales"]').filter({
+    has: page.getByRole('heading', { level: 2, name: 'Listing 1', exact: true }),
+  })
+  const gig = page.locator('article[data-kind="gigs"]').filter({
+    has: page.getByRole('heading', { level: 2, name: 'Listing 2', exact: true }),
+  })
+  const photoSale = page.locator('article[data-kind="sales"]').filter({
+    has: page.getByRole('heading', { level: 2, name: 'Listing 3', exact: true }),
+  })
+
+  await expect(sale.getByText('For sale', { exact: true })).toBeVisible()
+  await expect(sale.locator('img')).toHaveAttribute('src', /\/marketplace\/for-sale\.svg$/)
+  await expect(gig.getByText('Gig', { exact: true })).toBeVisible()
+  await expect(gig.locator('img')).toHaveAttribute('src', /\/marketplace\/gig\.svg$/)
+  await expect(photoSale.locator('img')).toHaveAttribute('src', photoUrl)
+})
+
+test('posting a gig sends category gigs', async ({ page, api }) => {
+  await signIn(page, api)
+  mockMarkRead(api)
+  api.on('POST', '/listings', ok(listing(4, { category: 'gigs' })))
+  await page.goto('/#/marketplace')
+
+  await page.getByRole('button', { name: '+ Post listing' }).click()
+  const gigRadio = page.getByRole('radio', { name: /Offer a gig/ })
+  await gigRadio.focus()
+  await gigRadio.press('Space')
+  await expect(gigRadio).toBeChecked()
+  await page.getByLabel('Title').fill('Help move a sofa')
+  await page.getByRole('button', { name: 'Publish listing' }).click()
+  await expect.poll(() => api.count('POST', '/listings')).toBe(1)
+
+  expect(api.matching('POST', '/listings')[0].body.category).toBe('gigs')
+})
+
+test('opening a gig tile shows gig-specific contact copy', async ({ page, api }) => {
+  const gig = listing(5, { category: 'gigs' })
+  await signIn(page, api)
+  mockMarkRead(api)
+  api.get('/listings', ok([gig]))
+  api.get(`/listings/${gig.id}/contact`, ok({ email: 'poster@temple.edu', sellerName: 'Test poster' }))
+  await page.goto('/#/marketplace')
+
+  await page.getByRole('heading', { level: 2, name: 'Listing 5', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('Contact gig poster')
 })
